@@ -171,11 +171,11 @@ static_resources:
     # therefore APPENDS its header instead of replacing, a client-supplied `x-kx-principal` survives, and
     # kdb+ hands `serveHttp` two dict entries of which it matches the FIRST — the client's.
     #
-    # So a caller with a valid token for a `viewer` sends one header and reads as a `trader`. q cannot tell
-    # the forgery from the real thing: the assertion arrived on the trusted connection, from a login that
-    # holds the grant, in the expected shape. NOTHING in the module can defend this, which is exactly why
-    # it is demonstrated rather than documented. The audit line is the only evidence, and the fix is one
-    # line of proxy config.
+    # A caller with a valid token for a `viewer` sends one header, and the request now carries two. q REFUSES
+    # it (403): `serveHttp` counts the `x-kx-principal` entries and fails closed when there is more than one,
+    # so the forgery never reaches data. What q cannot do is verify the strip itself: a proxy that REPLACED
+    # the header with a wrong value would hand q one well-formed header it cannot tell from a real one. The
+    # fix for this listener is one line of proxy config; the checks assert the refusal.
     - name: forgeable
       address:
         socket_address: { address: 0.0.0.0, port_value: 10001 }

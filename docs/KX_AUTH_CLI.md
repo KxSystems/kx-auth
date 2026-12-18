@@ -435,4 +435,4 @@ persists.
 
 * [Authorization overview](AUTHORIZATION.md): the model these commands operate on
 * [`kx auth` CLI skill](../skills/kx-auth-cli/SKILL.md): agent guidance for the handoffs
-* [`kx.rbac` reference](../modules/kx/rbac/docs/references/rbac.md): what the q verbs do underneath
+* [`kx.rbac` reference](rbac/reference.md): what the q verbs do underneath

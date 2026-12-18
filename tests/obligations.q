@@ -461,3 +461,94 @@ runTest[`closeDecisionKeepsAPolicysOwnDenialReason; {[]
   d:closeDecision[.t.subj[`traders];`read;`data.trades];
   if[not "quota exhausted" ~ d`reason; '"the policy's reason was rewritten: ",-3!d`reason];
   }]
+
+/ ---- 10. what the seam will not accept (M6.1; findings context-axis #1, #5, #8, #10) ------------------
+/ A rank-3 policy that answers anything but a boolean used to be read as an ALLOW — through every verb and
+/ through the assert gate. Rank 4 already signalled a named host bug; rank 3 validated nothing.
+runTest[`rankThreePolicyAnsweringNonBooleanIsANamedSignal; {[]
+  .o.arrange policySpec[];
+  {[ans]
+    setPolicy {[a;p;act;r] a}[ans];
+    .t.mustSignal[{[] authorize[`read;`data.trades]}; "where a boolean was expected"];
+    .t.mustSignal[{[] scope[`read;`data.trades;::]}; "where a boolean was expected"];
+    .t.mustSignal[{[] entitled[`read;`data.trades`ref]}; "where a boolean was expected"];
+    .t.mustSignal[{[] allows[.t.subj[`traders];`assert;`kx.identity]}; "where a boolean was expected"];
+  } each (0n; 1; 2; "no"; `yes);
+  }]
+
+runTest[`rankThreePolicyAnsweringABooleanIsUnchanged; {[]
+  .o.arrange policySpec[];
+  setPolicy {[p;a;r] r in `data.trades`ref};
+  authorize[`read;`data.trades];
+  .t.mustDeny[{[] authorize[`read;`data.secret]}];
+  if[not `data.trades`ref ~ entitled[`read;`data.trades`ref`data.secret]; '"the scalar lift changed its subset"];
+  }]
+
+/ A general list is not a column of values the narrowing check can compare element by element, so a policy
+/ could return different elements and still pass the widening test. Refused where the caller declares it.
+runTest[`generalListAxisValueIsRefusedByName; {[]
+  .o.arrange policySpec[];
+  setPolicy .o.returning emptyCtx;
+  .t.mustSignal[{[] scope[`read;`data.trades;(enlist `ids)!enlist (1;`a)]}; "ids"];
+  .t.mustSignal[{[] scope[`read;`data.trades;(enlist `ids)!enlist (1;`a)]}; "atom or a simple vector"];
+  }]
+
+runTest[`stringTableAndDictAxisValuesAreRefused; {[]
+  .o.arrange policySpec[];
+  setPolicy .o.returning emptyCtx;
+  .t.mustSignal[{[] scope[`read;`data.trades;(enlist `q)!enlist "abc"]}; "atom or a simple vector"];
+  .t.mustSignal[{[] scope[`read;`data.trades;`a`q!(1;([] a:1 2))]}; "atom or a simple vector"];
+  .t.mustSignal[{[] scope[`read;`data.trades;`a`q!(1;`x`y!1 2)]}; "atom or a simple vector"];
+  / the message names the type, since an enumerated vector is refused but is none of the shapes above
+  .o.enumDom::`x`y;
+  .t.mustSignal[{[] scope[`read;`data.trades;(enlist `q)!enlist `.o.enumDom$`x`y]}; "got type 20"];
+  }]
+
+runTest[`anEmptyAxisValueStaysLegal; {[]
+  .o.arrange policySpec[];
+  setPolicy .o.returning emptyCtx;
+  / a JSON [] reaches the seam as an empty general list; it declares nothing, so it is not refused
+  scope[`read;`data.trades;(enlist `syms)!enlist ()];
+  }]
+
+runTest[`simpleVectorAndAtomAxisValuesStayLegal; {[]
+  .o.arrange policySpec[];
+  setPolicy .o.returning emptyCtx;
+  scope[`read;`data.trades;(enlist `syms)!enlist `AAPL`MSFT];
+  scope[`read;`data.trades;(enlist `from)!enlist 2026.01.01D0];
+  scope[`read;`data.trades;(enlist `n)!enlist 1 2 3];
+  }]
+
+/ Resources are the one axis every call declares. A string is a list of characters, so "narrowing" it
+/ degenerated into per-character membership, and a mixed list let a policy hand back a reserved resource.
+runTest[`stringAndMixedResourcesAreRefused; {[]
+  .o.arrange policySpec[];
+  .t.mustSignal[{[] entitled[`read;"data.trades"]}; "resources must be symbols"];
+  .t.mustSignal[{[] authorize[`read;"data.trades"]}; "resources must be symbols"];
+  .t.mustSignal[{[] scope[`read;(`data.trades;1);::]}; "resources must be symbols"];
+  }]
+
+/ The finding's own repro: a policy handing back a reserved control-plane resource through a mixed request.
+runTest[`entitledCannotReturnAForeignResource; {[]
+  .o.arrange policySpec[];
+  setPolicy .o.returning (enlist `resources)!enlist (`kx.rbac;"anything";1 2 3);
+  .t.mustSignal[{[] entitled[`read;(`data.trades;1)]}; "resources must be symbols"];
+  }]
+
+/ `kx` and `kx.*` are reserved context keys, for the same reason `kx.*` is a reserved resource root: it is
+/ free to fix before any vocabulary ships and impossible after. A host key that merely starts with the
+/ letters (`kxTrace`) is not in the namespace.
+runTest[`contextKeysUnderKxAreReserved; {[]
+  .o.arrange policySpec[];
+  setPolicy .o.returning emptyCtx;
+  .t.mustSignal[{[] scope[`read;`data.trades;(enlist `kx)!enlist 1]}; "reserved"];
+  .t.mustSignal[{[] scope[`read;`data.trades;(enlist `kx.entitlements)!enlist `a`b]}; "reserved"];
+  .t.mustSignal[{[] explainScope[.t.subj[`traders];`read;`data.trades;(enlist `kx.x)!enlist 1]}; "reserved"];
+  }]
+
+runTest[`kxPrefixedHostKeyStaysLegal; {[]
+  .o.arrange policySpec[];
+  setPolicy .o.returning emptyCtx;
+  scope[`read;`data.trades;(enlist `kxTrace)!enlist 1];
+  scope[`read;`data.trades;(enlist `kxs)!enlist `a`b];
+  }]

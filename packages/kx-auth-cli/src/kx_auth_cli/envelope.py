@@ -1,6 +1,6 @@
 """The one output boundary every ``kx`` command runs behind.
 
-The published contract (public/CLAUDE.md, docs/KX_AUTH_CLI.md): every command supports ``--json`` and
+The published contract (public/AGENTS.md, docs/KX_AUTH_CLI.md): every command supports ``--json`` and
 prints exactly one envelope on stdout --
 
     {"status": "ok",     "result": {...}}                       success

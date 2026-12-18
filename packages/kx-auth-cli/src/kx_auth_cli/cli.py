@@ -3,7 +3,7 @@
 The ``auth`` group exposes ``introspect``, ``login``, ``exchange``, and ``assert``; the umbrella
 leaves room for future top-level ``kx`` commands. Each leaf command sets ``func``; ``main`` dispatches
 and propagates its int return as the process exit code. Argparse's own usage errors exit ``2`` — the
-code the spec reserves for that.
+code the spec reserves for that — and with ``--json`` print the same envelope a command's usage error does.
 """
 
 from __future__ import annotations
@@ -15,8 +15,25 @@ from typing import Optional, Sequence
 from . import assert_cmd, envelope, exchange, introspect, login, rbac
 
 
+class _ParseError(Exception):
+    """argparse found a usage mistake. Raised instead of argparse's own print-and-exit, so ``main`` can
+    answer with the one ``--json`` envelope the contract promises."""
+
+    def __init__(self, parser: argparse.ArgumentParser, message: str) -> None:
+        super().__init__(message)
+        self.parser = parser
+        self.message = message
+
+
+class _Parser(argparse.ArgumentParser):
+    """Every parser in the tree: ``add_subparsers`` builds children of the parent's own class."""
+
+    def error(self, message: str):  # type: ignore[override]
+        raise _ParseError(self, message)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="kx",
         description="kx auth CLI. Agent-first: every command supports --json and a stable "
         "exit-code contract (0 ok · 1 error · 2 usage · 3 auth-required · 4 denied).",
@@ -94,7 +111,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    try:
+        args = parser.parse_args(raw)
+    except _ParseError as exc:
+        # A usage error argparse catches is exit 2 like one a command catches, and with --json it prints
+        # the same envelope: a script parsing stdout must never get an empty string.
+        if "--json" in raw:
+            envelope.emit(argparse.Namespace(json=True), "error", reason=exc.message)
+        else:
+            exc.parser.print_usage(sys.stderr)
+            print(f"{exc.parser.prog}: error: {exc.message}", file=sys.stderr)
+        sys.exit(envelope.EXIT_USAGE)
     func = getattr(args, "func", None)
     if func is None:
         # `kx` or `kx auth` with no leaf command — show help and exit as a usage error.

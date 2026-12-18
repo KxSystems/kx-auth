@@ -58,11 +58,19 @@ applicablePaths:{[groups;action] exec res from grantStore where grp in groups, (
 
 / Memoize by `(groups;action)`.
 applicable:{[groups;action]
-  if[memoVersion<>policyVersion; memo::()!(); memoVersion::policyVersion];
   k:(groups;action);
-  if[$[0=count memo; 1b; not k in key memo];
-    memo::memo,(enlist k)!enlist applicablePaths[groups;action]];
-  memo k };
+  / q refuses a global assignment on a secondary thread ('noupdate), so off the main thread the memo is
+  / READ but never written: a hit is served, and a miss recomputes without caching. A memo that is stale
+  / (the version moved and only the main thread may reset it) is bypassed, never read. On the main thread
+  / this is the old behaviour exactly. A threaded check therefore scans grantStore on a miss: about the
+  / cost of a memo hit up to a few thousand grants, ~8us at 10k, ~80us at 100k (measured on one core),
+  / so a very large grant store may want a grouped attribute on `grp (`g#) or a warmed memo.
+  if[memoVersion=policyVersion; if[$[0=count memo; 0b; k in key memo]; :memo k]];
+  p:applicablePaths[groups;action];
+  .[{[k;p] if[memoVersion<>policyVersion; memo::()!(); memoVersion::policyVersion]; memo::memo,(enlist k)!enlist p; 1b};
+    (k;p);
+    {[e] $[e like "noupdate*"; 0b; '"kx.rbac.applicable: memo write failed: ",e]}];
+  p };
 
 / r is covered iff one of r's own ancestors (r included) is exactly one of the applicable grants, or
 / any applicable grant is the resource wildcard. One `in` over the whole applicable set replaces the
@@ -443,7 +451,7 @@ decideManyCore:{[g;v]
 / mirror kx.auth's own scalar-lift (liftScalar): a `resources` obligation appears only when the
 / permitted set is a STRICT subset, so an unnarrowed request carries no obligations at all. The
 / no-obligation dict is written as the same literal kx.auth's own reference and skill teach a
-/ host-authored policy to write — see docs/q-gotchas.md and modules/kx/auth/docs/references/auth.md —
+/ host-authored policy to write — see docs/q-gotchas.md and docs/auth/reference.md —
 / rather than exported, since every export in either module's dict is a function.
 decideMany:{[p;a;rs;ctx]
   v:(),rs;

@@ -4,8 +4,8 @@
 # The topology for INTERACTIVE HUMAN ACCESS to a kdb-x system with no MCP server in the path. The q surface
 # this exercises (activateHttp, the `x-kx-principal header, httpMayAssert, setHttpTrustPerimeter,
 # activatePerimeter) all shipped with the module; what this demo adds is proof against a REAL proxy, and in
-# particular proof of the one defect no module code can prevent — a proxy that forgets to strip a
-# client-supplied identity header.
+# particular proof of the proxy-side defect the module can only partly catch — a proxy that forgets to strip
+# a client-supplied identity header (q refuses the appended duplicate; it cannot verify the strip itself).
 #
 # Prerequisites: Docker with the compose plugin, curl, and a kdb+ licence file. NOT a local q install and
 # NOT the modules on a local module path — the q host runs in the kdbx-q image with the modules mounted

@@ -8,11 +8,10 @@ requires-python = ">=3.10,<3.14"
 # The lean shared core (verify + the outbound exchange seam) — deliberately NO fastmcp, so the
 # client-side install stays light. `httpx` is a direct dep for `login`'s RFC 9728/8628 discovery +
 # device-code flow (the CLI talks straight to the authorization server); the CLI otherwise uses
-# stdlib argparse. kx-auth-core is pinned to the family's minor; the b1 lower bound admits its only
-# release so far, a beta. Tighten it to >=0.5.0 once a final 0.5.0 exists: a specifier naming a
-# pre-release lets pip pick later pre-releases over finals.
+# stdlib argparse. kx-auth-core is pinned to the family's minor, and to final releases: a specifier
+# naming a pre-release would let pip pick later pre-releases over finals.
 dependencies = [
-    "kx-auth-core>=0.5.0b1,<0.6",
+    "kx-auth-core>=0.5.0,<0.6",
     "httpx",
 ]
 

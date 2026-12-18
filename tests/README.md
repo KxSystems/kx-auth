@@ -56,3 +56,35 @@ In-process, `.z.w` is `0i` and `.z.u` is fixed, so the two-handle and different-
 are simulated (by driving the store directly, and by granting `assert` to a different login and
 confirming refusal). The live versions — a real second connection under a real second login — are
 covered by `demos/local-assertion/run.sh`, which is why that demo runs in CI alongside this suite.
+
+## The other suites
+
+**Run the suite and the demo for any q change**, from `public/`, since both anchor on paths relative to it:
+
+```bash
+q tests/test.q                        # in-process, modules loaded flat
+bash demos/local-assertion/run.sh     # over real qIPC, modules loaded with use; the only use-path proof
+```
+
+**`bash demos/envoy-gateway/scripts/run.sh`** drives the HTTP path against a real Envoy and Keycloak in
+Docker. It is not in the default gate, since it needs a Docker daemon and image pulls. It is the only thing
+that exercises `serveHttp`, `httpMayAssert`, `setHttpTrustPerimeter` and `activatePerimeter` against a real
+proxy and socket, so run it for any change to the HTTP or perimeter half of `init.q`. `perimeter.q` covers
+those verbs over synthetic header dicts only: it can't see how a real socket presents duplicate headers, a
+real second login, or handler composition.
+
+**The CLI suite**, from `packages/kx-auth-cli/`:
+
+```bash
+uv pip install -e '.[qipc]' --group dev   # once
+pytest                                     # hermetic: no live IdP, no kdb+
+```
+
+It uses an in-process mock authorization server for `login` and an injected fake `pykx` for
+`assert --connect`, so no test there proves the CLI works against a real q process.
+`demos/local-assertion/cli-check.sh` does: it drives the live demo host with the real CLI, and skips unless
+the CLI and PyKX are installed (install the `[qipc]` extra and `run.sh` picks it up). Touching `assert`
+means running both.
+
+**Add a test for every new decision rule, in the layer that can see it.** Anything about handles, logins or
+connection lifecycle belongs in the demo client, not the in-process suite.

@@ -1,0 +1,29 @@
+# The catalog entry for q-kx-auth: KX's module index reads it to list kx.auth on the developer centre. The
+# repo ships two packages, one module each, so each module root has its own entry (kx.rbac's is
+# modules/kx/rbac/module.yml), told apart by source.path. Both share one source.version: set it in both
+# when you stamp the CHANGELOG for a release.
+name: q-kx-auth
+description: >-
+  Identity and authorization for KDB-X: asserts who is calling and routes every guarded call through one
+  default-deny Subject/Action/Resource seam. q-kx-rbac is the standard policy behind it.
+homepage: https://github.com/KxSystems/kx-auth/tree/main/docs
+namespace: kx.auth
+
+source:
+  repo: https://github.com/KxSystems/kx-auth
+  version: 0.5.2
+  path: modules/kx/auth
+
+license: Apache-2.0
+
+maintainers:
+  - github: KxSystems
+
+platforms:
+  - linux
+  - linux-arm
+  - mac
+  - mac-arm
+
+compatibility:
+  kdbx: ">=5.0.0"

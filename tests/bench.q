@@ -79,6 +79,14 @@ runTest[`benchBatchDecisionIsOnePass; {[]
 / ---- 2. the memo is correct, not just fast --------------------------------------------------------
 / A cache that returns a stale answer is worse than no cache at all, and in an authorization engine it is
 / a security bug. These pin the invalidation rather than the speed.
+/ The memo is read but never written off the main thread: a gateway checking permissions in a peach worker
+/ used to fail with 'noupdate (q forbids a global assignment there). tests/rbac-threads-child.q runs with
+/ -s 4 because the secondary-thread count is fixed at start-up; its verdict is its exit code.
+runTest[`rbacDecidesOnSecondaryThreads; {[]
+  r:@[{[c] system c; `ok}; (first .z.X)," tests/rbac-threads-child.q -q -s 4"; {[e] e}];
+  if[not `ok~r; '"the secondary-thread child failed (see its RBAC-THREAD line above): ",-3!r];
+  }]
+
 runTest[`memoIsInvalidatedByEveryMutationVerb; {[]
   .t.resetRbac[];
   p:.t.subj[`traders];
@@ -125,7 +133,7 @@ runTest[`revokeTakesEffectImmediatelyThroughTheSeam; {[]
 
 / Everything above proves invalidation is OBSERVABLE — the next decision is right — because `applicable`
 / compares memoVersion to policyVersion and clears LAZILY, on its own next call (init.q:36). The stronger
-/ property public/CLAUDE.md states is that the memo must never OUTLIVE a mutation: the stale entries
+/ property public/AGENTS.md states is that the memo must never OUTLIVE a mutation: the stale entries
 / should be gone when the mutation returns, not merely ignored by whoever reads next. Before `invalidate`
 / they sat in memory indefinitely if nothing read again, which is also what let the unbounded-growth half
 / of this finding accumulate. Asserted on `count memo` rather than on a decision, because a decision can

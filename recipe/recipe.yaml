@@ -1,0 +1,76 @@
+# The conda packages q-kx-auth and q-kx-rbac: the kx.auth and kx.rbac modules, installed where a conda
+# environment's module root expects them (lib/q/mod/kx/auth, lib/q/mod/kx/rbac). Pure q, so noarch.
+#
+#   rattler-build build -r recipe -c conda-forge
+#
+# Two outputs of one recipe, released together at one version. q-kx-rbac needs q-kx-auth at exactly its own
+# version: kx.rbac's admin gate calls .kx.auth.authorize and its audit calls .kx.auth.current. q-kx-auth
+# doesn't need q-kx-rbac. q-kx-auth is the first output, so the version lookup on a branch reads its name.
+# No activation scripts and no QPATH: point QPATH at $CONDA_PREFIX/lib/q/mod yourself, as for every module.
+context:
+  version: ${{ env.get("PKG_VERSION", default="0.0.0") }}
+
+recipe:
+  name: kx-auth
+  version: ${{ version }}
+
+source:
+  - path: ..
+    filter:
+      include:
+        - LICENSE
+        - modules/kx/auth/init.q
+        - modules/kx/auth/README.md
+        - modules/kx/rbac/init.q
+        - modules/kx/rbac/README.md
+
+build:
+  number: 0
+  noarch: generic
+
+outputs:
+  - package:
+      name: q-kx-auth
+    build:
+      noarch: generic
+      script:
+        - mkdir -p "${PREFIX}/lib/q/mod/kx/auth"
+        - cp modules/kx/auth/init.q modules/kx/auth/README.md "${PREFIX}/lib/q/mod/kx/auth/"
+    tests:
+      - script:
+          - test -f "${PREFIX}/lib/q/mod/kx/auth/init.q"
+          - test ! -e "${PREFIX}/lib/q/mod/kx/rbac"
+    about:
+      license: Apache-2.0
+      license_file: LICENSE
+      summary: "kx.auth: identity assertion and a default-deny authorization seam for KDB-X"
+
+  - package:
+      name: q-kx-rbac
+    build:
+      noarch: generic
+      script:
+        - mkdir -p "${PREFIX}/lib/q/mod/kx/rbac"
+        - cp modules/kx/rbac/init.q modules/kx/rbac/README.md "${PREFIX}/lib/q/mod/kx/rbac/"
+    requirements:
+      run:
+        - ${{ pin_subpackage("q-kx-auth", exact=True) }}
+    tests:
+      - script:
+          - test -f "${PREFIX}/lib/q/mod/kx/rbac/init.q"
+          - test -f "${PREFIX}/lib/q/mod/kx/auth/init.q"
+    about:
+      license: Apache-2.0
+      license_file: LICENSE
+      summary: "kx.rbac: the role-based policy engine for kx.auth's authorization seam"
+
+about:
+  license: Apache-2.0
+  license_file: LICENSE
+  summary: "kx.auth and kx.rbac: identity and authorization for KDB-X"
+  description: |
+    kx.auth asserts who is calling a kdb+ process and routes every guarded call through one default-deny
+    Subject/Action/Resource seam. kx.rbac is the standard policy behind it: grants of actions on resources
+    to groups, checked and explained.
+  homepage: https://github.com/KxSystems/kx-auth
+  repository: https://github.com/KxSystems/kx-auth

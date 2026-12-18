@@ -2,7 +2,7 @@
 # demos/local-assertion/run.sh — start the host, drive it with the client, assert on the outcome.
 #
 # The whole demo, end to end, with no prerequisites beyond a licensed q, both modules, and aimeta on
-# the module path (see modules/kx/*/docs/install.md). It proves that `kx.auth` and `kx.rbac` resolve
+# the module path (see docs/install.md). It proves that `kx.auth` and `kx.rbac` resolve
 # through `use`; the test suite loads them flat, so run both.
 #
 # Usage (from the repo root):
@@ -40,7 +40,7 @@ command -v "$Q" >/dev/null 2>&1 || { echo "no q binary found (set Q=/path/to/q)"
 # perfectly good install.
 if ! echo 'exit $[(99h=type @[use;`kx.auth;{`err}]) and (99h=type @[use;`kx.rbac;{`err}]) and 99h=type @[use;`kx.aimeta;{`err}];0;1]' | "$Q" -q >/dev/null 2>&1; then
   echo "kx.auth, kx.rbac, or kx.aimeta does not resolve through \`use\`." >&2
-  echo "  Install kx.auth, kx.rbac, and aimeta on the module path: see modules/kx/auth/docs/install.md." >&2
+  echo "  Install kx.auth, kx.rbac, and aimeta on the module path: see docs/install.md." >&2
   exit 1
 fi
 

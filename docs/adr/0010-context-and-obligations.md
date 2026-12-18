@@ -38,6 +38,13 @@ raising it. `setPolicy` accepts `(principal;action;resource) -> boolean` or
 refuse. The seam additionally requires an obligation to carry the declared value's exact q type, and requires
 a list axis to have been narrowed rather than widened.
 
+**Amendment 2026-10-14 (M6.1, v0.5.2).** Three further refusals, all at the one decision site. A declared
+axis value must be an atom or a simple vector: general lists, strings, tables and dicts are refused by name,
+because the widening check cannot compare them element by element. `resources` must be a symbol vector. A
+rank-3 policy must answer a boolean, as rank 4 already had to. `` `kx `` and `` `kx.* `` are reserved context
+keys. Each was a fail-open or a collision that is cheap to close now and impossible to close once a vocabulary
+or a host depends on it.
+
 ## Why this succeeds where `policyMany` did not
 
 ADR 0003 answered the many-resource question with a **second slot**, which is what created the lifecycle

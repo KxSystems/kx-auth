@@ -18,9 +18,9 @@
 --
 -- With the strip, exactly one `x-kx-principal` reaches q — the proxy's. WITHOUT it, the client's header
 -- survives and this filter APPENDS a second one; kdb+ presents both to `.z.ph` as two dict entries and
--- `serveHttp` matches the FIRST, so the client's value wins and the caller becomes anyone. That is the
--- same class of defect as trusting a client-supplied X-Forwarded-For, no module code can prevent it, and
--- the demo's :10001 listener exists to show it landing.
+-- `serveHttp` REFUSES the request (403) rather than trusting either. The same class of defect as trusting a
+-- client-supplied X-Forwarded-For, caught for the append case; q cannot verify a header the proxy replaced
+-- wrongly. The demo's :10001 listener exists to show the refusal.
 
 local ESCAPES = { ['"'] = '\\"', ['\\'] = '\\\\', ['\b'] = '\\b', ['\f'] = '\\f',
                   ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }

@@ -1,0 +1,29 @@
+# The catalog entry for q-kx-rbac: KX's module index reads it to list kx.rbac on the developer centre. The
+# repo ships two packages, one module each, so each module root has its own entry (kx.auth's is
+# modules/kx/auth/module.yml), told apart by source.path. Both share one source.version: set it in both
+# when you stamp the CHANGELOG for a release.
+name: q-kx-rbac
+description: >-
+  Role-based access control for KDB-X: the standard policy behind kx.auth's seam. Grants of actions on
+  resources to groups, checked and explained. Installs the matching q-kx-auth.
+homepage: https://github.com/KxSystems/kx-auth/tree/main/docs
+namespace: kx.rbac
+
+source:
+  repo: https://github.com/KxSystems/kx-auth
+  version: 0.5.2
+  path: modules/kx/rbac
+
+license: Apache-2.0
+
+maintainers:
+  - github: KxSystems
+
+platforms:
+  - linux
+  - linux-arm
+  - mac
+  - mac-arm
+
+compatibility:
+  kdbx: ">=5.0.0"

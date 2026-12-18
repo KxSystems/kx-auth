@@ -235,6 +235,53 @@ runTest[`activationIsIdempotent; {[]
   if[not `ps ~ .z.ps "1+1"; '"repeated activatePerimeter wrapped .z.ps recursively"];
   }]
 
+/ ---- 3b. .z.pm: every method other than GET and POST --------------------------------------------
+/ kx.rest (autoBind) installs .z.pm for PUT, DELETE and the rest. Left unwrapped, those requests ran as
+/ the proxy's own login with the asserted principal ignored and the duplicate-header guard skipped.
+/ .z.pm's request is (method;text;headers), so the headers sit at index 2, not 1.
+.t.reqM:{[json] (`PUT; "who"; (enlist `$"X-Kx-Principal")!enlist json)};
+.t.proxyMayAssert:{[]
+  setLoginGroups[(enlist .t.u)!enlist `proxies];
+  setPolicy[{[p;a;r] (a~`assert) and (r~`kx.identity) and `proxies in p`groups}]; };
+
+runTest[`pmRequestsAssertThePrincipal; {[]
+  .t.resetHttp[];
+  .t.proxyMayAssert[];
+  r:serveHttpM[.t.echoPrincipal; .t.reqM "{\"sub\":\"alice\"}"];
+  if[not `alice ~ r; '"a .z.pm request did not run as the asserted principal, got ", -3!r];
+  if[not (::)~reqPrincipal; '"a .z.pm request left a principal behind"];
+  }]
+
+runTest[`pmRequestsGetTheSameRefusals; {[]
+  .t.resetHttp[];
+  setPolicy[{[p;a;r] 0b}];
+  .t.mustRefuse[{[] serveHttpM[.t.echoPrincipal; .t.reqM "{\"sub\":\"alice\"}"]}; "not permitted to assert identity over HTTP"];
+  .t.proxyMayAssert[];
+  .t.mustRefuse[{[] serveHttpM[.t.echoPrincipal;
+    (`PUT; "who"; (`$("X-Kx-Principal";"x-kx-principal"))!("{\"sub\":\"forged\"}";"{\"sub\":\"real\"}"))]}; "not stripping"];
+  r:serveHttpM[.t.echoPrincipal; .t.reqM "not json"];
+  if[not r like "HTTP/1.1 400*"; '"a malformed header on a .z.pm request did not answer 400: ",40 sublist r];
+  }]
+
+runTest[`activateHttpWrapsAPresentPm; {[]
+  .t.resetHttp[];
+  .t.proxyMayAssert[];
+  httpActive::0b;
+  .z.ph:{[x] `ph}; .z.pp:{[x] `pp}; .z.pm:.t.echoPrincipal;
+  activateHttp[]; activateHttp[];
+  r:.z.pm .t.reqM "{\"sub\":\"alice\"}";
+  if[not `alice ~ r; '"activateHttp did not wrap .z.pm (or wrapped it twice), got ", -3!r];
+  }]
+
+/ q answers an unhandled method with 501. Wrapping an empty handler would turn that into a 500.
+runTest[`activateHttpLeavesAnAbsentPmAbsent; {[]
+  .t.resetHttp[];
+  httpActive::0b;
+  system "x .z.pm";
+  activateHttp[];
+  if[not `absent ~ @[value; `.z.pm; {[e] `absent}]; '"activateHttp installed a .z.pm where there was none"];
+  }]
+
 / ---- 4. HTTP-asserted principals decide identically to qIPC/login-space, for the same groups ---------
 / login-space.q already pins qIPC-vs-login-space parity (loginSpaceDecidesIdenticallyToTokenSpace). This
 / is the missing third leg: HTTP, compared against both, over the SAME answer list — not two separate

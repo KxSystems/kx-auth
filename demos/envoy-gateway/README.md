@@ -330,7 +330,7 @@ discipline over qIPC with a trusted intermediary in the path. Both declare their
 - **`jwt_authn`'s `claim_to_headers` is not enough.** It copies scalar claims to separate headers, whereas
   `serveHttp` wants one JSON object. Groups are an array, so a projection step is unavoidable — which is
   why it is a visible Lua file rather than a filter option.
-- **`activateHttp[]` must come after your own `.z.ph`/`.z.pp`.** It *composes* over the prior handler; wiring
+- **`activateHttp[]` must come after your own `.z.ph`/`.z.pp`/`.z.pm`.** It *composes* over the prior handler; wiring
   your routes afterwards clobbers the module's wrapper and silently disables the whole assertion path. kdb+
   also leaves `.z.pp` unset by default, so POST needs an explicit definition.
 - **Envoy logs `Jwks async fetching … failed` a few times at startup.** It begins fetching before Keycloak

@@ -140,6 +140,38 @@ caller may invoke something at all; it needs no knowledge of data, so it can sit
 or the host process. A **data gate** asks whether this principal may touch this specific resource, and
 cannot move anywhere, because only the process holding the data can answer.
 
+### Writing a context-aware policy
+
+A rank-4 policy is installed through the same `setPolicy`. This one narrows `from` to an entitlement
+window that starts at `window`:
+
+```q
+/ (principal;action;resources;ctx) -> `allowed`obligations[`reason]
+entitlements:{[p;a;rs;ctx]
+  ok:.kx.rbac.check[p;a;] each rs;
+  if[not any ok; :`allowed`obligations!(0b; (`symbol$())!())];
+  o:(`symbol$())!();
+  if[not all ok; o:o,(enlist `resources)!enlist rs where ok];
+  if[not all rs like "kx.*";                              / every resource but the reserved kx.* control plane
+    if[not `from in key ctx;                              / it would narrow `from`, which was not declared: refuse
+      :`allowed`obligations`reason!(0b; (`symbol$())!(); "declare from: the entitled window starts ",string window)];
+    if[ctx[`from] < window; o:o,(enlist `from)!enlist window]];
+  `allowed`obligations`reason!(1b; o; "entitled window starts ",string window) };
+
+.kx.auth.setPolicy entitlements
+```
+
+The refusal is what makes the rule hold. Without it, a caller who leaves `from` out gets an unnarrowed
+allow and every row before the window, and the seam can't catch that, because an allow with no
+obligation is no constraint. The guard exempts only the reserved `kx.*` control plane, so `bind`, the
+assert gate and remote administration, which declare no context, are still decided by capability alone.
+Every other resource must declare `from`, whatever it's named, so a copy of this example fails closed
+under your own naming. A real deployment can narrow the guard to the resources its window covers.
+
+The caller applies what comes back, testing for each axis with `k in key o`; the
+[`scope` reference](auth/reference.md#scopeactionresourcesctx) shows how, and lists what the seam checks
+in a policy's answer.
+
 ## What kx.rbac does with the hole
 
 Grants are rows of three symbols: a group, an action, a resource. Groups come from the identity
@@ -226,30 +258,53 @@ Two grants are protected from removal, because losing the last holder of either 
 without which no remote caller can repair anything. The guard only refuses removal of the last holder of
 a grant that currently has one, so bootstrapping in any order still works.
 
+## Setting up a host
+
+A host's startup script assigns both modules to their globals, says how the service account logs in and
+which groups it carries, declares its grants, installs the policy, and then wires the handlers:
+
+```q
+.kx.auth:use`kx.auth                                           / global: a remote .kx.auth.bind resolves by name
+.kx.rbac:use`kx.rbac
+.kx.auth.configure (`svcuser; "service-account-pw")            / or keep an existing -U file or .z.pw
+.kx.auth.setLoginGroups (enlist `svcuser)!enlist `superUsers   / what groups that login carries
+
+.kx.rbac.grant[`superUsers;   `assert; `kx.identity]           / who may assert an identity
+.kx.rbac.grant[`policyAdmins; `admin;  `kx.rbac]               / who may change the policy remotely
+.kx.rbac.grant[`trader;       `read;   `data.trades]
+.kx.rbac.configureStore "/etc/kx/grants"                       / optional: persist grants across restarts
+
+.kx.auth.setPolicy .kx.rbac.policy[]
+.kx.auth.activate[]                                            / wire .z.pw, .z.po and .z.pc
+```
+
+`bind` asks the same default-deny policy as everything else, so without the `assert` grant every
+assertion is refused. That grant is keyed on a group, reached through `setLoginGroups`, which is why
+there is one grant schema rather than a second one keyed on subjects. kx.rbac warns until both control
+grants are declared, and `report[0b]` shows what it would warn about.
+
+Pick one q-side password verifier. `configure` is a self-contained verifier for development and
+reference, and because `activate[]` composes with the prior `.z.pw`, a host may instead leave it unset
+and authenticate the service account through an existing `-U` password file or a platform `.z.pw`. Use
+one, not both. Whatever connects needs its own source for the connection secret: q's password file is
+read by q, never by the caller.
+
+Name a privileged group for a tier, never for a capability. `superUsers` gathers grants as visible rows.
+`identityAsserters` bakes its one grant into its name, says the same thing twice, and can never grow.
+
+The [local-assertion demo](../demos/local-assertion/host.q) is a complete host with a worked grant table.
+
 ## Vocabulary
 
-| Term | Meaning |
-|---|---|
-| **promotion** | Canonicalising a principal into policy-facing fields. One implementation, every transport. |
-| **principal** | A dict describing the subject. Promotion refuses one whose fields do not have the documented shape. |
-| **claims** | The raw payload, kept as char vectors for audit. Policies do not read it. |
-| **subject** | Who is asking. Always a promoted principal, never a raw token. |
-| **grant** | One row: group, action, resource. |
-| **group** | What every grant is keyed on. From the IdP, or from a login via `setLoginGroups`. |
-| **action** | What the caller wants to do. Deployment-defined; the engine validates structure, not vocabulary. |
-| **resource** | What they want to do it to, as a dotted path. |
-| **cover** | Whether a grant's path contains the requested one, matched segment by segment. |
-| **wildcard** | A null action or resource. Groups are never null. |
-| **assert** | Putting a principal in effect on a connection. Gated by its own grant. |
-| **obligation** | A narrowing of one declared axis: allow, but only this much. The permitted subset of resources is one; a clipped time range is another. |
-| **context** | What the caller declares about its request — the axes a policy is permitted to narrow. Optional; declaring none makes the decision a boolean. |
+The terms these docs use, from promotion and principal to obligation and context, are defined in the
+[glossary](../GLOSSARY.md).
 
 ## Where to go next
 
-* [`kx.auth` reference](../modules/kx/auth/docs/references/auth.md): exports, principal shape, activation
-  families, declared authorization, and what a deployment must supply that q cannot enforce
-* [`kx.rbac` reference](../modules/kx/rbac/docs/references/rbac.md): grants, cover, transactions,
-  persistence
+* [Install guide](install.md): qmamba, pixi, the release zip or a clone, and checking it works
+* [`kx.auth` reference](auth/reference.md): every export, the principal shape, obligations, declared
+  authorization, the activation families, and what a deployment must supply that q can't enforce
+* [`kx.rbac` reference](rbac/reference.md): every export, cover, transactions and persistence
 * [`kx auth` CLI](../packages/kx-auth-cli/README.md): login, token exchange, assertion, policy
   administration
 * [Architecture decisions](decisions.md): the records behind the choices above

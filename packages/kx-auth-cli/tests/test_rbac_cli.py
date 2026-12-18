@@ -748,3 +748,60 @@ def test_rbac_refuses_a_corrupt_cached_expiry(monkeypatch, tmp_path, json_envelo
         ["rbac", "show", "--server", "https://mcp.test", "--json"]
     )
     assert code != 0, f"rbac used a credential whose expiry it could not read: {envelope!r}"
+
+
+# ---- kx-regression: the envelope promises KX_AUTH_CLI.md makes -------------------------------------------
+
+
+def test_wildcard_resource_cannot_be_combined_with_extra_resources(transport, capsys):
+    # `*` plus --resource used to drop the wildcard and answer the narrower question.
+    code = _run([
+        "rbac", "check", "read", "*", "--resource", "data.trades", "--connect", "q:5010", "--json",
+    ])
+    assert code == 2
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope["status"] == "error"
+    assert "--resource" in envelope["reason"]
+    assert not any(name == "scope" for name, _ in transport.calls)
+
+
+@pytest.mark.parametrize("argv", [
+    pytest.param(["rbac", "check", "read:data.accounts"], id="check"),
+    pytest.param(["rbac", "explain", "read:data.accounts"], id="explain"),
+    pytest.param(["rbac", "check", "read", "data.secret", "--ctx", "{}"], id="check-seam"),
+])
+def test_a_denied_decision_carries_a_reason(transport, capsys, argv):
+    # "reason is present on every failure" (KX_AUTH_CLI.md), denials included.
+    assert _run(argv + ["--connect", "q:5010", "--json"]) == 4
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope["status"] == "denied"
+    assert envelope["reason"]
+    assert envelope["result"]["allowed"] is False
+
+
+def test_a_denied_decision_names_its_reason_in_text_mode(transport, capsys):
+    assert _run(["rbac", "check", "read:data.accounts", "--connect", "q:5010"]) == 4
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.startswith("denied: ") and len(err.strip()) > len("denied:")
+
+
+@pytest.mark.parametrize("argv", [
+    pytest.param(["rbac", "show", "--json"], id="no-transport"),
+    pytest.param(["rbac", "check", "--json", "--connect", "q:5010"], id="missing-action"),
+    pytest.param(["rbac", "show", "--json", "--bogus"], id="unknown-flag"),
+])
+def test_an_argument_parsing_error_prints_one_envelope_with_json(argv, capsys):
+    # argparse's own usage errors used to exit 2 with nothing on stdout.
+    assert _run(argv) == 2
+    out, _err = capsys.readouterr()
+    envelope = json.loads(out)
+    assert envelope["status"] == "error"
+    assert envelope["reason"]
+
+
+def test_an_argument_parsing_error_keeps_stdout_clean_without_json(capsys):
+    assert _run(["rbac", "show"]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "error:" in err

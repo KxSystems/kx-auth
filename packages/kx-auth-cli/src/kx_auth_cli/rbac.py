@@ -535,9 +535,11 @@ def _decision(args: argparse.Namespace, explain: bool) -> int:
         # answered by the engine on exactly today's route — so the dominant case is untouched, and
         # `kx rbac check` still works against a host running kx.rbac on its own.
         if context is not None or extra:
-            resources = ([] if resource is None else [resource]) + extra
-            if not resources:
+            # `*` names nothing for a policy to narrow, so it combines with neither flag. Dropping it and
+            # answering for the --resource names alone would answer a narrower question than was asked.
+            if resource is None:
                 raise UsageError("a wildcard resource cannot be combined with --resource or --ctx")
+            resources = [resource] + extra
             decision = transport.call("scope", {
                 "action": action, "resources": resources,
                 "principal": principal, "context": context or {},
@@ -557,7 +559,7 @@ def _decision(args: argparse.Namespace, explain: bool) -> int:
                 if _text(decision.get(key)):
                     public[key] = _text(decision[key])
             if not allowed:
-                raise Denied(result=public)
+                raise Denied(_denial_reason(decision, "denial", action, resources), result=public)
             return public
 
         result = transport.call(
@@ -569,14 +571,24 @@ def _decision(args: argparse.Namespace, explain: bool) -> int:
             if not isinstance(result, dict):
                 raise CliError(f"the seam returned an unexpected explain shape: {result!r}")
             if not _as_allowed(result.get("allowed")):
-                raise Denied(result=result)
+                raise Denied(_denial_reason(result, "reason", action, [resource]), result=result)
             return result
         allowed = _as_allowed(result)
         public = {"allowed": allowed, "action": _wild(action), "resource": _wild(resource)}
         if not allowed:
-            raise Denied(result=public)
+            raise Denied(_denial_reason({}, "reason", action, [resource]), result=public)
         return public
     return _guarded(args, op)
+
+
+def _denial_reason(decision: Any, key: str, action: Any, resources: list[Any]) -> str:
+    """The top-level ``reason`` a denied check/explain carries: the engine's own text when it gave one,
+    else what was refused. The envelope's status already says "denied", so a leading "denied: " goes."""
+    text = _text(decision.get(key)) if isinstance(decision, dict) else ""
+    if text:
+        return text.removeprefix("denied: ")
+    named = ", ".join(str(_wild(r)) for r in resources)
+    return f"{_wild(action)} on {named} is not permitted"
 
 
 def run_check(args: argparse.Namespace) -> int:

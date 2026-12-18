@@ -490,7 +490,7 @@ runTest[`checkDeniesRatherThanSignallingOnJunk; {[]
 / key that is PRESENT but not symbol-typed, which is the field most likely to arrive wrong from an
 / external IdP. All three crash on that today.
 / .
-/ "A decision path that THROWS is not a denial" — the property § 4 above and `public/CLAUDE.md` both
+/ "A decision path that THROWS is not a denial" — the property § 4 above and `public/AGENTS.md` both
 / call load-bearing. A non-symbol `groups` must therefore DENY, exactly as a missing one does. That is
 / what this asserts (finding kx.rbac #3).
 runTest[`checkEffectiveAndExplainDenyRatherThanCrashOnANonSymbolGroupsValue; {[]

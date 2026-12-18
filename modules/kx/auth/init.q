@@ -55,6 +55,9 @@ priorPo:{[w] };
 priorPc:{[w] };
 priorPh:{[x] };
 priorPp:{[x] };
+/ Null until activateHttp finds a .z.pm to wrap. q answers an unhandled method with 501, and wrapping
+/ nothing would turn that into a 500.
+priorPm:(::);
 priorPg:{[x] value x};
 priorPs:{[x] value x};
 
@@ -202,12 +205,31 @@ ctxFault:{[ctx]
   e:dictFault[ctx;"a context"];
   if[not (::)~e; :e];
   if[`resources in key ctx; :"`resources is reserved — it is always declared, so pass it as the resources argument"];
+  / `kx and `kx.* belong to the module, as the kx.* resource root does: free to reserve before any context
+  / vocabulary ships, impossible after. A host key that merely starts with the letters (`kxTrace) is not in it.
+  ks:key ctx;
+  if[count ks;
+    res:ks where {[k] (k=`kx) or (string k) like "kx.*"} each ks;
+    if[count res; :"context key(s) ",(" " sv string res)," are reserved: `kx and `kx.* belong to the module"]];
+  / The narrowing check compares a policy's answer to the declared value element by element, which is only
+  / meaningful for an atom or a simple vector. A general list, string, table or dict would let a policy hand
+  / back different elements and still pass, so the caller may not declare one.
+  t:type each value ctx;
+  / An EMPTY value of any shape declares nothing and is harmless (a JSON `[]` arrives as an empty general list).
+  fine:(t within -19 -1)|(t within 1 9)|(t within 11 19)|0=count each value ctx;
+  bad:ks where not fine;
+  / Name the type: an enumerated vector is refused too, and "not a general list" would mislead its caller.
+  if[count bad; :"context axis ",(" " sv string bad)," must be an atom or a simple vector, got type ",(" " sv string t where not fine)];
   (::) };
 
 / Lift a scalar policy onto the general path. A `resources` obligation appears only when the permitted set
 / is a STRICT subset, so an unnarrowed request carries no obligations at all and `authorize` sees none.
 liftScalar:{[principal;action;resources;ctx]
   ok:policy[principal;action;] each resources;
+  / A scalar policy answers a boolean. Anything else (`0n, 1, a string) used to be read as an allow, through
+  / every verb and the assert gates alike; rank 4 already names this host bug, so rank 3 does too.
+  if[(count ok) and not 1h=type ok;
+    '"kx.auth: the installed policy answered type ",(" " sv -3!'distinct type each ok)," where a boolean was expected"];
   $[all ok;
     `allowed`obligations!(1b; emptyCtx);
     `allowed`obligations!(any ok; (enlist `resources)!enlist resources where ok)] };
@@ -217,6 +239,9 @@ liftScalar:{[principal;action;resources;ctx]
 / failing closed on it silently would hide the cause.
 decideRequest:{[principal;action;resources;ctx]
   rs:(),resources;
+  / Resources are the one axis every call declares. A string is a list of characters and a mixed list is
+  / not comparable element by element, so either lets a policy return something it was never asked about.
+  if[(count rs) and not 11h=type rs; '"kx.auth: resources must be symbols, got type ",-3!type rs];
   d:$[4=policyRank; policy[principal;action;rs;ctx]; liftScalar[principal;action;rs;ctx]];
   if[not 99h=type d;
     '"kx.auth: the installed policy answered type ",(-3!type d)," where a decision dictionary was expected"];
@@ -310,7 +335,8 @@ scope:{[action;resources;ctx]
 
 / Inspection, so an obligation can be examined rather than only obeyed. Pure and explicitly-subjected, like
 / kx.rbac.check: enforcement reads the principal in effect, inspection is handed one. Never signals a
-/ refusal — it reports it, with whatever reason the policy gave.
+/ refusal — it reports it, with whatever reason the policy gave. A malformed request or a host-bug policy
+/ answer still signals, exactly as it does in `scope`.
 explainScope:{[principal;action;resources;ctx]
   ctx:normaliseCtx ctx;
   e:ctxFault ctx;
@@ -350,8 +376,10 @@ setPolicy:{[fn]
     '"kx.auth.setPolicy: a policy takes 3 arguments (principal;action;resource) or 4 (principal;action;resources;ctx), not ",string r];
   policy::fn; policyRank::r; fn };
 
-/ Return the permitted subset. Unchanged contract, including answering with an empty vector of the same type
-/ rather than signalling: an absent `resources` obligation means nothing was narrowed away.
+/ Return the permitted subset. A request the policy refuses answers an empty symbol vector, and an empty
+/ `resources` answers the empty list, rather than signalling: an absent `resources` obligation means nothing
+/ was narrowed away. A `resources` that is not a symbol vector is refused by name in decideRequest. A
+/ policy that itself signals is not a refusal: its error propagates.
 entitled:{[action;resources]
   rs:(),resources;
   if[0=count rs; :rs];
@@ -490,8 +518,12 @@ httpMayAssert:{[]
 / and the module is the thing refusing, so the module answers.
 refuseHttp:{[status;reason] .h.hn[status; `json; .j.j (enlist `denied)!enlist reason]};
 
-serveHttp:{[ph;x]
-  hdrs:$[1<count x; x 1; (`$())!()];
+/ .z.ph and .z.pp receive (text;headers); .z.pm receives (method;text;headers). Both shapes reach
+/ the same checks, so PUT, DELETE and the rest assert identity exactly as GET and POST do.
+serveHttp:{[ph;x] serveRequest[ph; $[1<count x; x 1; (`$())!()]; x]};
+serveHttpM:{[pm;x] serveRequest[pm; $[2<count x; x 2; (`$())!()]; x]};
+
+serveRequest:{[ph;hdrs;x]
   k:key hdrs;
   / A correct proxy STRIPS any client-supplied principal header before setting its own, so exactly one
   / reaches q. Two is proof the proxy appended instead of replacing: refuse, rather than resolve by first
@@ -551,13 +583,17 @@ activate:{[]
   .z.pc:{[w] clear w; priorPc w};
   active::1b };
 
-/ Install composed HTTP handlers.
+/ Install composed HTTP handlers. .z.pm (every method but GET and POST) is wrapped when present: a
+/ framework such as kx.rest installs it, and left unwrapped its requests would run as the proxy's own
+/ login with the asserted principal ignored. A handler installed AFTER this call is not covered.
 activateHttp:{[]
   if[httpActive; :1b];
   priorPh::@[value;`.z.ph;{[e] {[x] }}];
   priorPp::@[value;`.z.pp;{[e] {[x] }}];
+  priorPm::@[value;`.z.pm;{[e] (::)}];
   .z.ph:{[x] serveHttp[priorPh;x]};
   .z.pp:{[x] serveHttp[priorPp;x]};
+  if[not (::)~priorPm; .z.pm:{[x] serveHttpM[priorPm;x]}];
   httpActive::1b };
 
 / Trust HTTP assertion on the network perimeter alone. The port must be proxy-only and the proxy must

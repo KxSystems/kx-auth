@@ -3,7 +3,7 @@
 Thanks for choosing to contribute to this project.
 
 If you haven't already, read the [README](README.md) and the
-[`kx.auth`](modules/kx/auth/README.md) and [`kx.rbac`](modules/kx/rbac/README.md) module references.
+[`kx.auth`](docs/auth/reference.md) and [`kx.rbac`](docs/rbac/reference.md) module references.
 
 ## Contributing as a user (non-development)
 
@@ -39,8 +39,8 @@ this directory. You need a licensed `q`; nothing else.
 
 These are contract boundaries; update their documentation with the code:
 
-- **Each module's `export` dict.** Update the corresponding [`kx.auth`](modules/kx/auth/README.md) or
-  [`kx.rbac`](modules/kx/rbac/README.md) export table when a name or signature changes.
+- **Each module's `export` dict.** Update the corresponding [`kx.auth`](docs/auth/reference.md) or
+  [`kx.rbac`](docs/rbac/reference.md) reference when a name or signature changes.
 - **The policy-function contract** accepted by `kx.auth.setPolicy` and returned by `kx.rbac.policy`.
 - **The principal shape a policy reads** (`sub`, `client`, `scopes`, `groups`, `aud`, `iss`, `tenant`,
   `exp`, `act`, `claims`) and how promotion derives it. A deployment's policy is written against this.
